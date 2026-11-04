@@ -3,24 +3,52 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <title>NFL Predictions</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+  /* Light theme by default; the original dark theme when the device is set to dark mode. */
   :root {
-    --field:      #0B0E14;
-    --field-alt:  #10141D;
-    --chalk:      #F5F3EC;
-    --chalk-dim:  #B9B6AC;
-    --yard-gray:  #6E6A5E;
-    --turf:       #3D8B5F;
-    --turf-dim:   #285C3E;
-    --endzone:    #C4432E;
-    --gold:       #D4A94C;
-    --line:       #232838;
-    --card-bg:    #12161F;
-    --card-hover: #161B26;
+    color-scheme: light;
+    --field:      #F2F3EE;
+    --field-alt:  #E9ECE4;
+    --chalk:      #141820;
+    --chalk-dim:  #3E4450;
+    --yard-gray:  #686D76;
+    --turf:       #2B7A4E;
+    --turf-dim:   #D3EADB;
+    --endzone:    #B5341E;
+    --gold:       #94691A;
+    --line:       #D9DDD2;
+    --line-strong:#BCC2B5;
+    --card-bg:    #FFFFFF;
+    --card-hover: #F7F8F3;
+    --header-bg:  rgba(255,255,255,0.92);
+    --strip-bg:   rgba(20,24,32,0.025);
+    --overlay-bg: rgba(20,24,32,0.45);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --field:      #0B0E14;
+      --field-alt:  #10141D;
+      --chalk:      #F5F3EC;
+      --chalk-dim:  #B9B6AC;
+      --yard-gray:  #6E6A5E;
+      --turf:       #3D8B5F;
+      --turf-dim:   #285C3E;
+      --endzone:    #C4432E;
+      --gold:       #D4A94C;
+      --line:       #232838;
+      --line-strong:#2C3244;
+      --card-bg:    #12161F;
+      --card-hover: #161B26;
+      --header-bg:  rgba(11,14,20,0.92);
+      --strip-bg:   rgba(255,255,255,0.015);
+      --overlay-bg: rgba(5,7,11,0.82);
+    }
   }
 
   * { box-sizing: border-box; }
@@ -46,7 +74,7 @@
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgba(11,14,20,0.92);
+    background: var(--header-bg);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line);
     padding: 18px 28px;
@@ -173,7 +201,7 @@
     transition: background .15s, border-color .15s, transform .1s;
     overflow: hidden;
   }
-  .card:hover { background: var(--card-hover); border-color: #2C3244; }
+  .card:hover { background: var(--card-hover); border-color: var(--line-strong); }
   .card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
   .card:active { transform: scale(0.997); }
 
@@ -286,7 +314,7 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     border-top: 1px solid var(--line);
-    background: rgba(255,255,255,0.015);
+    background: var(--strip-bg);
   }
   .stat-strip.cols-4 {
     grid-template-columns: repeat(4, 1fr);
@@ -486,7 +514,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(5,7,11,0.82);
+    background: var(--overlay-bg);
     backdrop-filter: blur(3px);
     z-index: 100;
     align-items: flex-start;
