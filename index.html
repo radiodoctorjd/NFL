@@ -705,6 +705,19 @@ const TEAM_INFO = {
   TEN:{name:"Tennessee Titans",logo:"ten"},  WAS:{name:"Washington Commanders",logo:"wsh"},
 };
 function teamName(abbr) { return (TEAM_INFO[abbr] && TEAM_INFO[abbr].name) || abbr; }
+
+/* Week values from the Sheet: 1-18 in the regular season, then the playoff
+   round names "Wild Card", "Divisional", "Conference", "Super Bowl". */
+const PLAYOFF_ROUNDS = {
+  'Wild Card':  { order: 19, label: 'Wild Card Round',          short: 'Wild Card' },
+  'Divisional': { order: 20, label: 'Divisional Round',         short: 'Divisional' },
+  'Conference': { order: 21, label: 'Conference Championships', short: 'Conf. Champ.' },
+  'Super Bowl': { order: 22, label: 'Super Bowl',               short: 'Super Bowl' },
+};
+function playoffRound(w) { return PLAYOFF_ROUNDS[String(w == null ? '' : w).trim()] || null; }
+function weekLabel(w) { const r = playoffRound(w); return r ? r.label : `Week ${w}`; }
+function weekShort(w) { const r = playoffRound(w); return r ? r.short : `W${w}`; }
+function weekOrder(w) { const r = playoffRound(w); if (r) return r.order; const n = Number(w); return isNaN(n) ? 99 : n; }
 function teamLogo(abbr) {
   const slug = (TEAM_INFO[abbr] && TEAM_INFO[abbr].logo) || (abbr || '').toLowerCase();
   return `https://a.espncdn.com/i/teamlogos/nfl/500/${slug}.png`;
@@ -919,7 +932,7 @@ function renderWeek() {
   }
 
   const weekNum = games[0]['Week'] || '';
-  let html = `<div class="week-label">Week ${escapeHtml(weekNum)}</div><div class="grid">`;
+  let html = `<div class="week-label">${escapeHtml(weekLabel(weekNum))}</div><div class="grid">`;
 
   games.forEach((g, idx) => {
     const awayPct = parsePercent(g['Away Win%']);
@@ -1135,7 +1148,7 @@ function renderSchedule() {
     return;
   }
 
-  const weeks = [...new Set(games.map(g => g['Week']))].sort((a,b) => Number(a)-Number(b));
+  const weeks = [...new Set(games.map(g => g['Week']))].sort((a,b) => weekOrder(a) - weekOrder(b));
   const teams = [...new Set(games.flatMap(g => [g['Away'], g['Home']]))].sort();
 
   if (scheduleSelectedWeek === null) scheduleSelectedWeek = weeks[0];
@@ -1152,7 +1165,7 @@ function renderSchedule() {
 
   if (scheduleMode === 'week') {
     html += `<select class="schedule-select" onchange="setScheduleWeek(this.value)">`;
-    weeks.forEach(w => html += `<option value="${escapeHtml(w)}" ${w===scheduleSelectedWeek?'selected':''}>Week ${escapeHtml(w)}</option>`);
+    weeks.forEach(w => html += `<option value="${escapeHtml(w)}" ${w===scheduleSelectedWeek?'selected':''}>${escapeHtml(weekLabel(w))}</option>`);
     html += `</select>`;
   } else {
     html += `<select class="schedule-select" onchange="setScheduleTeam(this.value)">`;
@@ -1164,13 +1177,13 @@ function renderSchedule() {
   const filtered = scheduleMode === 'week'
     ? games.filter(g => g['Week'] === scheduleSelectedWeek)
     : games.filter(g => g['Away'] === scheduleSelectedTeam || g['Home'] === scheduleSelectedTeam)
-        .sort((a,b) => Number(a['Week']) - Number(b['Week']));
+        .sort((a,b) => weekOrder(a['Week']) - weekOrder(b['Week']));
 
   html += `<div class="schedule-list">`;
   filtered.forEach(g => {
     const isFinal = g['Status'] === 'Final';
     const dateStr = formatDate(g['Date']);
-    const weekTag = scheduleMode === 'team' ? `W${g['Week']} · ` : '';
+    const weekTag = scheduleMode === 'team' ? `${weekShort(g['Week'])} · ` : '';
     const venue = g['Venue'] || '';
     html += `
       <div class="schedule-row">
@@ -1298,7 +1311,7 @@ function openGameModal(idx) {
   const body = document.getElementById('modal-body');
   body.innerHTML = `
     <div class="modal-header">${escapeHtml(g['Away'])} @ ${escapeHtml(g['Home'])}</div>
-    <div class="modal-sub">Week ${escapeHtml(g['Week'])} · ${escapeHtml(formatDate(g['Kickoff'] || g['Game Date']))}</div>
+    <div class="modal-sub">${escapeHtml(weekLabel(g['Week']))} · ${escapeHtml(formatDate(g['Kickoff'] || g['Game Date']))}</div>
     ${predictionStatusLine(g)}
 
     <div class="modal-cols">
