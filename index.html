@@ -637,6 +637,8 @@
   .form-dots { display: inline-flex; gap: 2px; }
   .fd { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 3px; font-size: 10.5px; line-height: 1; font-weight: 800; color: #fff; font-family: 'Inter', sans-serif; letter-spacing: 0; text-transform: uppercase; cursor: help; }
   .fd.w { background: var(--turf); } .fd.l { background: var(--endzone); } .fd.t { background: var(--yard-gray); }
+  /* White letters even inside .team-sub, whose .w / .l streak colors would otherwise turn them the same color as the box */
+  .form-dots .fd.w, .form-dots .fd.l, .form-dots .fd.t { color: #fff; }
   .team-right { display: flex; align-items: center; gap: 12px; }
   .live-score { font-family: 'Oswald', sans-serif; font-size: 22px; font-weight: 700; color: var(--chalk-dim); min-width: 28px; text-align: right; }
   .live-score.won { color: var(--turf); }
