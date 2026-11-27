@@ -711,6 +711,7 @@
   <button class="tab" id="tab-schedule" onclick="switchTab('schedule')">Schedule</button>
   <button class="tab" id="tab-division" onclick="switchTab('division')">Standings</button>
   <button class="tab" id="tab-standings" onclick="switchTab('standings')">Elo Ratings</button>
+  <button class="tab" id="tab-accuracy" onclick="switchTab('accuracy')">Accuracy</button>
 </div>
 
 <main id="main">
@@ -737,6 +738,7 @@ const GIDS = {
   injuries:   1383662734,
   fullSchedule: 968251506,
   headToHead: 1327803425,
+  backtest:   311422261,
   h1Elo:      1428078048,
 };
 
@@ -974,6 +976,7 @@ function switchTab(tab) {
   document.getElementById('tab-schedule').classList.toggle('active', tab === 'schedule');
   document.getElementById('tab-division').classList.toggle('active', tab === 'division');
   document.getElementById('tab-standings').classList.toggle('active', tab === 'standings');
+  document.getElementById('tab-accuracy').classList.toggle('active', tab === 'accuracy');
   render();
 }
 
@@ -981,6 +984,7 @@ function render() {
   if (currentTab === 'week') renderWeek();
   else if (currentTab === 'schedule') renderSchedule();
   else if (currentTab === 'division') renderDivisionStandings();
+  else if (currentTab === 'accuracy') renderAccuracy();
   else renderStandings();
 }
 
@@ -1959,6 +1963,61 @@ function espnSection(g) {
   const col = ab => { const L = s.leaders[ab] || []; return `<div><h5>${escapeHtml(teamName(ab))} leaders</h5>${L.length ? L.map(x => `<div class="ldr">${escapeHtml(x.name)}<span>${escapeHtml(x.cat)}: ${escapeHtml(x.val)}</span></div>`).join('') : '<div class="injury-line" style="color:var(--yard-gray)">None listed.</div>'}</div>`; };
   html += `<div class="form-cols" style="margin-top:10px">${col(g['Away'])}${col(g['Home'])}</div>`;
   return html;
+}
+
+/* ── Accuracy tab: the Sheet's Backtest 2025 tab + this week's live results ── */
+let BACKTEST = null, backtestErr = null;
+async function loadBacktest() {
+  if (BACKTEST || backtestErr) return;
+  try { BACKTEST = rowsToObjects(await fetchCSV(GIDS.backtest)); } catch (e) { backtestErr = e; }
+  if (currentTab === 'accuracy') renderAccuracy();
+}
+function renderAccuracy() {
+  const main = document.getElementById('main');
+  if (!BACKTEST && !backtestErr) { main.innerHTML = '<div class="state-msg">Loading the backtest…</div>'; loadBacktest(); return; }
+  const P = x => x == null ? '—' : (x * 100).toFixed(1) + '%';
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const med = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const G = (BACKTEST || []).map(r => ({ week: r['Week'], p: parsePercent(r['Predicted Home Win%']) / 100, sp: numv(r['Predicted Spread (Home)']), margin: numv(r['Home Score']) - numv(r['Away Score']) }))
+    .filter(g => g.p > 0 && !isNaN(g.margin) && g.margin !== 0 && g.sp != null);
+  const right = g => (g.p >= .5) === (g.margin > 0);
+  const pk = g => Math.max(g.p, 1 - g.p);
+  const sErr = G.map(g => g.sp - g.margin);   // spread: positive = home favored
+  const bands = [['50–55%', .5, .55], ['55–65%', .55, .65], ['65–75%', .65, .75], ['75–85%', .75, .85], ['85%+', .85, 1.01]].map(([l, a, b]) => {
+    const g = G.filter(x => pk(x) >= a && pk(x) < b); const c = g.filter(right).length, e = avg(g.map(pk));
+    return { l, n: g.length, act: g.length ? c / g.length : null, exp: e, diff: g.length ? c / g.length - e : null }; });
+  const weeks = [...new Set(G.map(g => g.week))].sort((a, b) => weekOrder(a) - weekOrder(b));
+  const wk = weeks.map(w => { const g = G.filter(x => x.week === w); return { w, n: g.length, acc: g.filter(right).length / g.length, se: avg(g.map(x => Math.abs(x.sp - x.margin))) }; });
+  // This week, graded live from ESPN (winner and ATS vs the DraftKings line)
+  const live = DATA.thisWeek.map(g => { const mk = marketView(g); return grade(g, mk, gameState(g)); }).filter(Boolean);
+  const lw = live.filter(r => r.winner && r.winner !== 'push'), la = live.filter(r => r.ats && r.ats !== 'push');
+  const cell = (k, v) => `<tr><td class="team-cell">${k}</td><td style="text-align:right">${v}</td></tr>`;
+  let html = `<div class="week-label">This Week · ${escapeHtml(weekLabel((DATA.thisWeek[0] || {})['Week'] || ''))}</div>
+    <div class="division-grid" style="margin-bottom:28px"><div class="division-block"><div class="division-title">Graded so far</div><table class="standings-table"><tbody>
+      ${cell('Winners right', lw.length ? `${lw.filter(r => r.winner === 'hit').length} / ${lw.length}` : 'No finals yet')}
+      ${cell('ATS picks covered (vs DraftKings)', la.length ? `${la.filter(r => r.ats === 'hit').length} / ${la.length}` : '—')}
+    </tbody></table></div></div>`;
+  if (backtestErr || !G.length) { main.innerHTML = html + `<div class="state-msg">The Backtest 2025 tab couldn't be read.</div>`; return; }
+  html += `<div class="week-label">2025 Season Backtest · ${G.length} games</div>
+    <div class="division-grid">
+      <div class="division-block"><div class="division-title">Summary</div><table class="standings-table"><tbody>
+        ${cell('Winners right', P(G.filter(right).length / G.length))}
+        ${cell('Average spread miss', fmt1(avg(sErr.map(Math.abs))) + ' pts')}
+        ${cell('Median spread miss', fmt1(med(sErr.map(Math.abs))) + ' pts')}
+        ${cell('Spread within 7 pts', P(sErr.filter(x => Math.abs(x) <= 7).length / sErr.length))}
+        ${cell('Spread within 14 pts', P(sErr.filter(x => Math.abs(x) <= 14).length / sErr.length))}
+      </tbody></table></div>
+      <div class="division-block"><div class="division-title">By win probability</div><table class="standings-table">
+        <thead><tr><th>Pick's win %</th><th>Games</th><th>Right</th><th>Expected</th><th>Diff</th></tr></thead><tbody>
+        ${bands.map(b => `<tr><td class="team-cell">${b.l}</td><td>${b.n}</td><td>${P(b.act)}</td><td>${P(b.exp)}</td><td class="${b.diff > 0 ? 'pos' : b.diff < 0 ? 'neg' : ''}">${b.diff == null ? '—' : sgnPct(b.diff)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="division-block"><div class="division-title">By week</div><div class="tbl-scroll"><table class="standings-table">
+        <thead><tr><th>Week</th><th>Games</th><th>Winners</th><th>Spread miss</th></tr></thead><tbody>
+        ${wk.map(x => `<tr><td class="team-cell">${escapeHtml(weekShort(x.w))}</td><td>${x.n}</td><td>${P(x.acc)}</td><td>${fmt1(x.se)}</td></tr>`).join('')}
+      </tbody></table></div></div>
+    </div>
+    <div class="modal-note" style="margin-top:16px;max-width:75ch">From the Sheet's Backtest 2025 tab: the model re-run over last season's games. "Expected" is the average win % the model gave its picks in that band; a well-calibrated model lands close to it. The Sheet doesn't save this season's predictions once a week rolls over, so 2026 can't be graded here yet; this week's games are graded live above.</div>`;
+  main.innerHTML = html;
 }
 
 /* ── Loading and live refresh ──────────────────────────── */
