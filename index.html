@@ -739,6 +739,7 @@ const GIDS = {
   fullSchedule: 968251506,
   headToHead: 1327803425,
   backtest:   311422261,
+  predLog:    190855736,
   h1Elo:      1428078048,
 };
 
@@ -1966,11 +1967,56 @@ function espnSection(g) {
 }
 
 /* ── Accuracy tab: the Sheet's Backtest 2025 tab + this week's live results ── */
-let BACKTEST = null, backtestErr = null;
+let BACKTEST = null, backtestErr = null, PRED_LOG = null;
 async function loadBacktest() {
   if (BACKTEST || backtestErr) return;
-  try { BACKTEST = rowsToObjects(await fetchCSV(GIDS.backtest)); } catch (e) { backtestErr = e; }
+  const [bt, pl] = await Promise.all([
+    fetchCSV(GIDS.backtest).then(rowsToObjects).catch(e => { backtestErr = e; return null; }),
+    fetchCSV(GIDS.predLog).then(rowsToObjects).catch(() => [])
+  ]);
+  BACKTEST = bt; PRED_LOG = pl;
   if (currentTab === 'accuracy') renderAccuracy();
+}
+// This season's logged predictions (Prediction Log tab) graded against the Game Log,
+// including ATS against the closing Vegas line the Game Log stores.
+function seasonSection(P, avg, cell) {
+  const log = (PRED_LOG || []).filter(r => r['Away'] && r['Home']);
+  const results = {};
+  DATA.gameLog.forEach(r => { results[`${r['Week']}|${r['Away']}|${r['Home']}`] = r; });
+  const G = [];
+  log.forEach(r => {
+    const res = results[`${r['Week']}|${r['Away']}|${r['Home']}`]; if (!res) return;
+    const as = numv(res['Away Score']), hs = numv(res['Home Score']); if (as == null || hs == null) return;
+    const p = parsePercent(r['Home Win%']) / 100, sp = numv(r['Spread (Home)']), ou = numv(r['O/U Total']), vl = numv(res['Home Line (Vegas)']);
+    const margin = hs - as;
+    let ats = null;
+    if (sp != null && vl != null) {   // model home line = -sp (the Sheet's spread is positive when home is favored)
+      const mh = -sp; const side = mh < vl ? 1 : mh > vl ? -1 : 0;
+      if (side) { const cover = side > 0 ? margin + vl : -margin - vl; ats = cover > 0 ? 'W' : cover < 0 ? 'L' : 'P'; }
+    }
+    G.push({ week: r['Week'], p, sp, ou, margin, total: as + hs, ats, win: margin === 0 ? null : (p >= .5) === (margin > 0) });
+  });
+  const logged = log.length;
+  if (!G.length) return `<div class="week-label">2026 Season · logged predictions</div>
+    <div class="modal-note" style="margin:-8px 0 24px;max-width:75ch">The Sheet started saving each week's predictions on Nov 27, 2026 (Week 12), in the new Prediction Log tab: ${logged} game${logged === 1 ? '' : 's'} logged so far. Games show up here once their final scores reach the Game Log.</div>`;
+  const W = G.filter(g => g.win != null), A = G.filter(g => g.ats && g.ats !== 'P');
+  const weeks = [...new Set(G.map(g => g.week))].sort((a, b) => weekOrder(a) - weekOrder(b));
+  return `<div class="week-label">2026 Season · logged predictions · ${G.length} games</div>
+    <div class="division-grid" style="margin-bottom:28px">
+      <div class="division-block"><div class="division-title">Summary</div><table class="standings-table"><tbody>
+        ${cell('Winners right', `${W.filter(g => g.win).length} / ${W.length} · ${P(W.filter(g => g.win).length / Math.max(W.length, 1))}`)}
+        ${cell('ATS vs closing line', A.length ? `${A.filter(g => g.ats === 'W').length}-${A.filter(g => g.ats === 'L').length}${G.filter(g => g.ats === 'P').length ? '-' + G.filter(g => g.ats === 'P').length : ''} · ${P(A.filter(g => g.ats === 'W').length / A.length)}` : '—')}
+        ${cell('Average spread miss', fmt1(avg(G.filter(g => g.sp != null).map(g => Math.abs(g.sp - g.margin)))) + ' pts')}
+        ${cell('Average total miss', fmt1(avg(G.filter(g => g.ou != null).map(g => Math.abs(g.ou - g.total)))) + ' pts')}
+        ${cell('Total bias (model minus actual)', sgn(avg(G.filter(g => g.ou != null).map(g => g.ou - g.total)))  + ' pts')}
+      </tbody></table></div>
+      <div class="division-block"><div class="division-title">By week</div><table class="standings-table">
+        <thead><tr><th>Week</th><th>Games</th><th>Winners</th><th>ATS</th><th>Spread miss</th></tr></thead><tbody>
+        ${weeks.map(w => { const g = G.filter(x => x.week === w), ww = g.filter(x => x.win != null), aa = g.filter(x => x.ats && x.ats !== 'P');
+          return `<tr><td class="team-cell">${escapeHtml(weekShort(w))}</td><td>${g.length}</td><td>${ww.filter(x => x.win).length}/${ww.length}</td><td>${aa.length ? aa.filter(x => x.ats === 'W').length + '-' + aa.filter(x => x.ats === 'L').length : '—'}</td><td>${fmt1(avg(g.filter(x => x.sp != null).map(x => Math.abs(x.sp - x.margin))))}</td></tr>`; }).join('')}
+      </tbody></table></div>
+    </div>
+    <div class="modal-note" style="margin:-12px 0 24px;max-width:75ch">From the Prediction Log tab, which the Sheet has filled since Nov 27, 2026 (Week 12): each game's last prediction before kickoff, graded against the Game Log's final score and closing Vegas line. A 52.4% ATS record breaks even at standard -110 odds.</div>`;
 }
 function renderAccuracy() {
   const main = document.getElementById('main');
@@ -1997,6 +2043,7 @@ function renderAccuracy() {
       ${cell('Winners right', lw.length ? `${lw.filter(r => r.winner === 'hit').length} / ${lw.length}` : 'No finals yet')}
       ${cell('ATS picks covered (vs DraftKings)', la.length ? `${la.filter(r => r.ats === 'hit').length} / ${la.length}` : '—')}
     </tbody></table></div></div>`;
+  html += seasonSection(P, avg, cell);
   if (backtestErr || !G.length) { main.innerHTML = html + `<div class="state-msg">The Backtest 2025 tab couldn't be read.</div>`; return; }
   html += `<div class="week-label">2025 Season Backtest · ${G.length} games</div>
     <div class="division-grid">
@@ -2016,7 +2063,7 @@ function renderAccuracy() {
         ${wk.map(x => `<tr><td class="team-cell">${escapeHtml(weekShort(x.w))}</td><td>${x.n}</td><td>${P(x.acc)}</td><td>${fmt1(x.se)}</td></tr>`).join('')}
       </tbody></table></div></div>
     </div>
-    <div class="modal-note" style="margin-top:16px;max-width:75ch">From the Sheet's Backtest 2025 tab: the model re-run over last season's games. "Expected" is the average win % the model gave its picks in that band; a well-calibrated model lands close to it. The Sheet doesn't save this season's predictions once a week rolls over, so 2026 can't be graded here yet; this week's games are graded live above.</div>`;
+    <div class="modal-note" style="margin-top:16px;max-width:75ch">From the Sheet's Backtest 2025 tab: the model re-run over last season's games. "Expected" is the average win % the model gave its picks in that band; a well-calibrated model lands close to it. This season is graded above from the Prediction Log, starting with Week 12.</div>`;
   main.innerHTML = html;
 }
 
