@@ -1902,8 +1902,9 @@ function marketSection(g, mk) {
 function statsSection(g) {
   const A = g['Away'], H = g['Home'], a = ESPN.stats[A], h = ESPN.stats[H];
   if (!a || !h) return '';
-  const cell = (x, d = 1, suf = '') => x && x.v != null ? `${Number(x.v).toFixed(d)}${suf}${x.r ? ` <span class="rk">(${x.r})</span>` : ''}` : '';
-  const row = (label, side, stat, better, d, suf) => cmpRow(label, cell(a[side][stat], d, suf), cell(h[side][stat], d, suf), a[side][stat] && a[side][stat].v, h[side][stat] && h[side][stat].v, better);
+  const cell = (x, d = 1, suf = '', rk = true) => x && x.v != null ? `${Number(x.v).toFixed(d)}${suf}${rk && x.r ? ` <span class="rk">(${x.r})</span>` : ''}` : '';
+  // ESPN ranks sacks by raw count (rank 1 = most sacks allowed), so those two rows show no rank
+  const row = (label, side, stat, better, d, suf, rk = true) => cmpRow(label, cell(a[side][stat], d, suf, rk), cell(h[side][stat], d, suf, rk), a[side][stat] && a[side][stat].v, h[side][stat] && h[side][stat].v, better);
   const g0 = x => x && x.v != null ? x.v : null;
   const toA = g0(a.own.turnOverDifferential), toH = g0(h.own.turnOverDifferential);
   return `<div class="modal-section"><h4>Matchup Stats · season, league rank in ( )</h4>
@@ -1916,18 +1917,18 @@ function statsSection(g) {
       ${row('Yards / pass att.', 'own', 'yardsPerPassAttempt', 'high', 1)}
       ${row('Yards / carry', 'own', 'yardsPerRushAttempt', 'high', 1)}
       ${row('3rd down %', 'own', 'thirdDownConvPct', 'high', 1, '%')}
-      ${row('Sacks allowed', 'own', 'sacks', 'low', 0)}
+      ${row('Sacks allowed', 'own', 'sacks', 'low', 0, '', false)}
       <tr class="head"><td>${escapeHtml(A)}</td><td>Defense</td><td>${escapeHtml(H)}</td></tr>
       ${row('Points allowed / game', 'opp', 'totalPointsPerGame', 'low', 1)}
       ${row('Yards allowed / game', 'opp', 'netYardsPerGame', 'low', 1)}
       ${row('Pass yards allowed', 'opp', 'netPassingYardsPerGame', 'low', 1)}
       ${row('Rush yards allowed', 'opp', 'rushingYardsPerGame', 'low', 1)}
       ${row('Opp. 3rd down %', 'opp', 'thirdDownConvPct', 'low', 1, '%')}
-      ${row('Sacks', 'opp', 'sacks', 'high', 0)}
+      ${row('Sacks', 'opp', 'sacks', 'high', 0, '', false)}
       ${row('Takeaways', 'own', 'totalTakeaways', 'high', 0)}
       ${cmpRow('Turnover margin', toA == null ? '' : sgn(toA).replace('.0', ''), toH == null ? '' : sgn(toH).replace('.0', ''), toA, toH, 'high')}
     </tbody></table>
-    <div class="modal-note">From ESPN's season team stats. Rank 1 is best on offense; on defense, rank 1 allowed the most, so lower ranks are better there.</div></div>`;
+    <div class="modal-note">From ESPN's season team stats. League rank in ( ): 1 is the best in the league for that row, on offense and defense. The better side of each row is highlighted.</div></div>`;
 }
 function recentSection(g) {
   const k = kickMs(g);
